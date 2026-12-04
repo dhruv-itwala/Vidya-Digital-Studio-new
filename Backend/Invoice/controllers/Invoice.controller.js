@@ -1,10 +1,27 @@
 // Backend/Invoice/controllers/Invoice.controller.js
+import mongoose from "mongoose";
 import Invoice from "../models/Invoice.model.js";
 import Client from "../../StaffCRM/Clients/Client.model.js";
 import CashAccount from "../../Finance/models/CashAccount.model.js";
 import CashTransaction from "../../Finance/models/CashTransaction.model.js";
 import { generateInvoicePdfBuffer } from "../services/Pdf.service.js";
 import { uploadBufferToCloudinary, deleteByPublicId } from "../../Quotation/Quote/services/Cloudinary.service.js";
+
+/**
+ * Strip invalid/empty clientId strings so Mongoose does not throw a BSON ObjectId CastError
+ * when generating or updating invoices for unlinked/manual clients.
+ */
+const sanitizeInvoiceClient = (rawClient = {}) => {
+  const plain =
+    rawClient && typeof rawClient.toObject === "function"
+      ? rawClient.toObject()
+      : rawClient;
+  const sanitized = { ...(plain || {}) };
+  if (!sanitized.clientId || !mongoose.Types.ObjectId.isValid(sanitized.clientId)) {
+    delete sanitized.clientId;
+  }
+  return sanitized;
+};
 
 /* ================= GET NEXT INVOICE NUMBER ================= */
 export const getNextInvoiceNumber = async (req, res) => {
@@ -230,6 +247,8 @@ export const generateInvoice = async (req, res) => {
       seq = match ? parseInt(match[1], 10) : 1001;
     }
 
+    const sanitizedClient = sanitizeInvoiceClient(client);
+
     // Save to Database
     const newInvoice = await Invoice.findOneAndUpdate(
       { invoiceNumber: formattedInvoiceNumber },
@@ -237,7 +256,7 @@ export const generateInvoice = async (req, res) => {
         invoiceNumber: formattedInvoiceNumber,
         sequenceNumber: seq,
         invoiceDate: formattedInvoiceDate,
-        client,
+        client: sanitizedClient,
         items,
         gstEnabled: isGst,
         gstRate: 18,
@@ -249,7 +268,10 @@ export const generateInvoice = async (req, res) => {
         totalAmount: calcTotalAmount,
         invoiceType: finalInvoiceType,
         amountToBePaid: calcAmountToBePaid,
-        parentInvoiceId: parentInvoiceId || undefined,
+        parentInvoiceId:
+          parentInvoiceId && mongoose.Types.ObjectId.isValid(parentInvoiceId)
+            ? parentInvoiceId
+            : undefined,
         parentInvoiceNumber: parentInvoiceNumber || "",
         advanceAmount,
         remainingAmount: calcRemainingAmount,
@@ -273,9 +295,9 @@ export const generateInvoice = async (req, res) => {
     );
 
     // If client has CRM ID, update Client record
-    if (client.clientId) {
+    if (sanitizedClient.clientId) {
       try {
-        await Client.findByIdAndUpdate(client.clientId, {
+        await Client.findByIdAndUpdate(sanitizedClient.clientId, {
           $push: {
             invoices: {
               invoiceNumber: formattedInvoiceNumber,
@@ -497,7 +519,7 @@ export const updateInvoice = async (req, res) => {
     // Update document
     invoice.invoiceNumber = invoiceNumber;
     invoice.invoiceDate = invoiceDate;
-    invoice.client = client;
+    invoice.client = sanitizeInvoiceClient(client);
     invoice.items = items;
     invoice.gstEnabled = isGst;
     invoice.subtotal = calcSubtotal;

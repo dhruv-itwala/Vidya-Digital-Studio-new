@@ -405,6 +405,11 @@ export default function InvoiceBuilderPage() {
     setPreviewOpen(true);
 
     try {
+      const sanitizedClient = {
+        ...client,
+        clientId: client.clientId ? client.clientId : undefined,
+      };
+
       const payload = {
         invoiceNumber,
         invoiceDate,
@@ -412,7 +417,7 @@ export default function InvoiceBuilderPage() {
         amountToBePaid,
         parentInvoiceId: parentInvoiceId || undefined,
         parentInvoiceNumber: parentInvoiceNumber || undefined,
-        client,
+        client: sanitizedClient,
         items,
         gstEnabled,
         subtotal,
