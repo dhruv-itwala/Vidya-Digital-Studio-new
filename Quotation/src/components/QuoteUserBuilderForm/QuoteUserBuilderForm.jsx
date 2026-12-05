@@ -255,6 +255,23 @@ const QuoteUserBuilderForm = () => {
                 </button>
               </div>
 
+              {selectedCategories.some((c) => SPECIAL_CATEGORIES.includes(c)) && (
+                <div className={styles.field} style={{ marginBottom: "16px" }}>
+                  <label>Campaign / Service Duration</label>
+                  <select
+                    className={styles.select}
+                    {...methods.register("duration")}
+                  >
+                    <option value="">Select duration</option>
+                    <option value="1 month">1 month</option>
+                    <option value="2 months">2 months</option>
+                    <option value="3 months">3 months</option>
+                    <option value="6 months">6 months</option>
+                    <option value="1 year">1 year</option>
+                  </select>
+                </div>
+              )}
+
               <QuoteSummary isAdmin={false} resetSystem={handleResetAll} />
             </div>
           )}

@@ -1,4 +1,4 @@
-// src/modules/QuoteSystem.js
+// src/modules/QuoteSystem.jsx
 import { useState, useCallback } from "react";
 import { toast } from "react-toastify";
 
@@ -12,9 +12,7 @@ export default function useQuoteSystem({ isAdmin = false } = {}) {
     duration: "",
   });
 
-  // VALIDATION WITHOUT CATEGORY RULES
-  const validateServiceAdd = useCallback((item) => {
-    // Always allow adding any category
+  const validateServiceAdd = useCallback(() => {
     return true;
   }, []);
 
@@ -29,7 +27,7 @@ export default function useQuoteSystem({ isAdmin = false } = {}) {
     return true;
   };
 
-  const reset = () => {
+  const reset = useCallback(() => {
     setClient({
       name: "",
       email: "",
@@ -38,7 +36,7 @@ export default function useQuoteSystem({ isAdmin = false } = {}) {
       address: "",
       duration: "",
     });
-  };
+  }, []);
 
   return {
     client,

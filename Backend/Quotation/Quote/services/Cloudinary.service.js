@@ -2,13 +2,23 @@
 import cloudinary from "../../../config/cloudinary.config.js";
 import fs from "fs";
 import path from "path";
+import os from "os";
+import crypto from "crypto";
 
 const DEFAULT_FOLDER =
   process.env.UPLOAD_FOLDER || "Vidya Digital Studio/quotations";
 const EXPIRE_DAYS = Number(process.env.PDF_EXPIRE_DAYS || 7);
 
 export async function uploadBufferToCloudinary(buffer, filenameBase = "quote") {
-  const tmpPath = path.join(process.cwd(), `${filenameBase}_${Date.now()}.pdf`);
+  const safeBase =
+    String(filenameBase)
+      .replace(/[^a-zA-Z0-9_-]/g, "_")
+      .replace(/_+/g, "_")
+      .slice(0, 60) || "quote";
+  const tmpPath = path.join(
+    os.tmpdir(),
+    `${safeBase}_${crypto.randomUUID()}.pdf`
+  );
   fs.writeFileSync(tmpPath, buffer);
 
   try {

@@ -3,18 +3,19 @@ import React, { useMemo, useState } from "react";
 import { useFormContext, useFieldArray } from "react-hook-form";
 import PopupModal from "../UI/PopupModal";
 import { FiEdit, FiTrash, FiSave, FiX } from "react-icons/fi";
-import { generateQuote } from "../../utils/api.endpoints";
+import { generateQuote, updateQuote } from "../../utils/api.endpoints";
 import styles from "../styles/quote.module.css";
 import { toast } from "react-toastify";
 
-const QuoteSummary = ({ isAdmin, resetSystem }) => {
-  const { watch, reset: resetForm, control, setValue } = useFormContext();
+const QuoteSummary = ({ isAdmin, resetSystem, editQuoteId = "" }) => {
+  const { watch, reset: resetForm, control, setValue, trigger } = useFormContext();
   // const { reset: resetSystem } = useQuoteSystem();
 
   const { update, remove } = useFieldArray({ control, name: "services" });
 
   const services = watch("services") || [];
   const isApproved = watch("isApproved") || false;
+  const sendEmail = watch("sendEmail") || false;
 
   /** MERGED SERVICES */
   const merged = useMemo(() => {
@@ -36,33 +37,60 @@ const QuoteSummary = ({ isAdmin, resetSystem }) => {
   const [editValue, setEditValue] = useState("");
 
   const handleSave = (mergedIndex) => {
+    const parsedTotal = Number(editValue);
+    if (editValue === "" || !Number.isFinite(parsedTotal) || parsedTotal < 0) {
+      return toast.error("Please enter a valid non-negative amount.");
+    }
+
     const row = merged[mergedIndex];
-    row._indexes.forEach((idx) => {
-      update(idx, { ...services[idx], total: Number(editValue) });
+    const [primaryIdx, ...duplicateIdxs] = row._indexes;
+    const primaryItem = services[primaryIdx];
+    const totalQty = Number(row.quantity) || 1;
+
+    update(primaryIdx, {
+      ...primaryItem,
+      quantity: totalQty,
+      unitPrice: parsedTotal / totalQty,
+      total: parsedTotal,
     });
+
+    if (duplicateIdxs.length > 0) {
+      duplicateIdxs
+        .slice()
+        .sort((a, b) => b - a)
+        .forEach((idx) => remove(idx));
+    }
+
     setEditIndex(null);
   };
 
   /** DELETE */
   const handleDelete = (row) => {
+    const remainingCount = services.length - row._indexes.length;
     row._indexes
       .slice()
       .sort((a, b) => b - a)
       .forEach((idx) => remove(idx));
 
-    const after = watch("services");
-    if (!after || after.length === 0) resetSystem();
+    if (remainingCount <= 0) resetSystem();
   };
 
   /** MODAL */
   const [modalOpen, setModal] = useState(false);
   const [status, setStatus] = useState("idle");
   const [pdfUrl, setPdfUrl] = useState("");
+  const [emailedTo, setEmailedTo] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
 
-  const subtotal = merged.reduce((a, b) => a + Number(b.total), 0);
+  const subtotal = merged.reduce((a, b) => a + (Number(b.total) || 0), 0);
 
   /** PDF GENERATION */
   const handleGenerate = async () => {
+    const isFormValid = await trigger();
+    if (!isFormValid) {
+      return toast.error("Please fill in all required client details properly.");
+    }
+
     const form = watch();
 
     if (!form.isApproved) {
@@ -71,8 +99,16 @@ const QuoteSummary = ({ isAdmin, resetSystem }) => {
       );
     }
 
+    if (isAdmin && form.sendEmail && (!form.email || !form.email.trim())) {
+      return toast.error(
+        "Please enter a client email address before checking Send Email."
+      );
+    }
+
     setModal(true);
     setStatus("loading");
+    setEmailedTo("");
+    setErrorMessage("");
 
     try {
       const payload = {
@@ -92,15 +128,25 @@ const QuoteSummary = ({ isAdmin, resetSystem }) => {
         // 🔥 NEW
         isAdmin,
         isApproved: form.isApproved === true,
+        sendEmail: isAdmin ? Boolean(form.sendEmail) : true,
       };
 
-      const res = await generateQuote(payload);
+      const res = editQuoteId
+        ? await updateQuote(editQuoteId, payload)
+        : await generateQuote(payload);
 
       if (res?.data?.success) {
         setStatus("success");
         setPdfUrl(res.data.pdfUrl);
-      } else setStatus("error");
-    } catch {
+        setEmailedTo(res.data.emailSent ? form.email : "");
+      } else {
+        setErrorMessage(res?.data?.message || "Failed to generate quotation.");
+        setStatus("error");
+      }
+    } catch (err) {
+      setErrorMessage(
+        err?.response?.data?.message || err?.message || "Something went wrong."
+      );
       setStatus("error");
     }
   };
@@ -110,8 +156,10 @@ const QuoteSummary = ({ isAdmin, resetSystem }) => {
     setModal(false);
     setStatus("idle");
     setPdfUrl("");
+    setEmailedTo("");
+    setErrorMessage("");
 
-    if (ok) {
+    if (ok && !editQuoteId) {
       resetForm({
         name: "",
         email: "",
@@ -121,6 +169,7 @@ const QuoteSummary = ({ isAdmin, resetSystem }) => {
         duration: "",
         notes: "",
         isApproved: false,
+        sendEmail: false,
         services: [],
       });
       resetSystem();
@@ -157,6 +206,8 @@ const QuoteSummary = ({ isAdmin, resetSystem }) => {
                   <td>
                     {editIndex === i ? (
                       <input
+                        type="number"
+                        min="0"
                         className={styles.editInput}
                         value={editValue}
                         onChange={(e) => setEditValue(e.target.value)}
@@ -167,31 +218,33 @@ const QuoteSummary = ({ isAdmin, resetSystem }) => {
                   </td>
 
                   {isAdmin && (
-                    <td style={{ display: "flex", gap: "10px" }}>
-                      {editIndex === i ? (
-                        <>
-                          <FiSave
-                            size={30}
-                            className={styles.iconBtn}
-                            onClick={() => handleSave(i)}
-                          />
+                    <td>
+                      <div className={styles.actionsCell}>
+                        {editIndex === i ? (
+                          <>
+                            <FiSave
+                              size={30}
+                              className={styles.iconBtn}
+                              onClick={() => handleSave(i)}
+                            />
 
-                          <FiX
+                            <FiX
+                              size={30}
+                              className={styles.iconBtn}
+                              onClick={() => setEditIndex(null)}
+                            />
+                          </>
+                        ) : (
+                          <FiEdit
                             size={30}
                             className={styles.iconBtn}
-                            onClick={() => setEditIndex(null)}
+                            onClick={() => {
+                              setEditIndex(i);
+                              setEditValue(row.total);
+                            }}
                           />
-                        </>
-                      ) : (
-                        <FiEdit
-                          size={30}
-                          className={styles.iconBtn}
-                          onClick={() => {
-                            setEditIndex(i);
-                            setEditValue(row.total);
-                          }}
-                        />
-                      )}
+                        )}
+                      </div>
                     </td>
                   )}
 
@@ -209,47 +262,68 @@ const QuoteSummary = ({ isAdmin, resetSystem }) => {
         </div>
 
         <div className={styles.summaryRow}>
-          <div className={styles.checkboxWrap}>
-            <input
-              type="checkbox"
-              checked={!!isApproved}
-              onChange={(e) => setValue("isApproved", e.target.checked)}
-            />
-            <label className={styles.checkboxLabel}>
-              I accept the{" "}
-              <a
-                href="https://vidyadigitalstudio.com/terms-and-conditions"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Terms &amp; Conditions
-              </a>{" "}
-              and{" "}
-              <a
-                href="https://vidyadigitalstudio.com/privacy-policies"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Privacy Policy
-              </a>
-              .
-            </label>
+          <div className={styles.checkboxStack}>
+            {isAdmin && (
+              <div className={styles.checkboxWrap}>
+                <input
+                  id="sendEmailCheckbox"
+                  type="checkbox"
+                  checked={!!sendEmail}
+                  onChange={(e) => setValue("sendEmail", e.target.checked)}
+                />
+                <label
+                  htmlFor="sendEmailCheckbox"
+                  className={styles.checkboxLabel}
+                >
+                  Send quotation via email to client
+                </label>
+              </div>
+            )}
+
+            <div className={styles.checkboxWrap}>
+              <input
+                id="termsCheckbox"
+                type="checkbox"
+                checked={!!isApproved}
+                onChange={(e) => setValue("isApproved", e.target.checked)}
+              />
+              <label htmlFor="termsCheckbox" className={styles.checkboxLabel}>
+                I accept the{" "}
+                <a
+                  href="https://vidyadigitalstudio.com/terms-and-conditions"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Terms &amp; Conditions
+                </a>{" "}
+                and{" "}
+                <a
+                  href="https://vidyadigitalstudio.com/privacy-policies"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Privacy Policy
+                </a>
+                .
+              </label>
+            </div>
           </div>
           <p className={styles.totalText}>
             Subtotal: <span>₹{subtotal}</span>
           </p>
         </div>
 
-        <button className={styles.pdfBtn} onClick={handleGenerate}>
-          Generate Quotation PDF
+        <button type="button" className={styles.pdfBtn} onClick={handleGenerate}>
+          {editQuoteId ? "Update Quotation PDF" : "Generate Quotation PDF"}
         </button>
       </div>
 
       <PopupModal
         open={modalOpen}
         status={status}
-        email={watch("email")}
+        email={emailedTo}
         pdfUrl={pdfUrl}
+        errorMessage={errorMessage}
         onClose={closeModal}
       />
     </>

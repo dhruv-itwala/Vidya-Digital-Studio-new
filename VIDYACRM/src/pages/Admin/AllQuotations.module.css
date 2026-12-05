@@ -93,6 +93,27 @@
   text-decoration: none;
 }
 
+.actionBtns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.editBtn {
+  background: #e0f2fe;
+  color: #0369a1;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid rgba(3, 105, 161, 0.2);
+  cursor: pointer;
+}
+
+.editBtn:hover {
+  background: #bae6fd;
+}
+
 .deleteBtn {
   background: var(--color-secondary);
   color: white;

@@ -28,5 +28,11 @@ export async function sendEmailTemplate({ to, subject, templateName, data }) {
     html,
   });
 
+  if (response?.error) {
+    throw new Error(
+      response.error.message || "Email provider rejected the request"
+    );
+  }
+
   return response;
 }

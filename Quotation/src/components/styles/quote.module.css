@@ -428,6 +428,12 @@
   padding-left: 6px;
 }
 
+.checkboxStack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .checkboxWrap {
   display: flex;
   align-items: center;

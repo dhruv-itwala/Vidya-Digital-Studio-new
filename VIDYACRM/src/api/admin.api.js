@@ -54,4 +54,10 @@ export const getAllLogsAPI = () => api.get("/logs");
 // Quotes
 export const getAllQuotesAPI = () => api.get("/quotation");
 
+export const getQuoteByIdAPI = (id) => api.get(`/quotation/${id}`);
+
+export const updateQuoteAPI = (id, data) => api.put(`/quotation/${id}`, data);
+
 export const deleteQuoteAPI = (id) => api.delete(`/quotation/${id}`);
+
+export const getServicePricesAPI = () => api.get("/service-prices");

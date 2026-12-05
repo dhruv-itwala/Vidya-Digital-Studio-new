@@ -492,7 +492,9 @@ const StepServiceSelection = ({
                 </label>
 
                 <div className={styles.servicePrice}>
-                  {row.unitPrice ? (
+                  {row.unitPrice !== null &&
+                  row.unitPrice !== undefined &&
+                  (!hasOptions || row.option) ? (
                     <>
                       ₹{row.unitPrice}
                       {row.unit && (
@@ -511,10 +513,11 @@ const StepServiceSelection = ({
               {row.description && (
                 <ul className={styles.serviceDescList}>
                   {row.description
-                    .split(".")
+                    .split(/(?<=\.)\s+|\n+/)
+                    .map((item) => item.trim())
                     .filter(Boolean)
                     .map((item, index) => (
-                      <li key={index}>{item.trim()}.</li>
+                      <li key={index}>{item}</li>
                     ))}
                 </ul>
               )}

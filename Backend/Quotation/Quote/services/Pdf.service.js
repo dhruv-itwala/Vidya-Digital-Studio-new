@@ -1,6 +1,7 @@
 // services/Pdf.service.js
 import fs from "fs";
 import path from "path";
+import os from "os";
 import puppeteer from "puppeteer-core";
 import chromium from "@sparticuz/chromium";
 import ejs from "ejs";
@@ -15,6 +16,23 @@ chromium.setGraphicsMode = false; // skip GPU rasterization
 
 let cachedBrowser = null;
 
+const getChromeExecutablePath = () => {
+  const possiblePaths = [
+    process.env.CHROME_PATH,
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium-browser",
+    "/usr/bin/chromium",
+  ];
+  for (const p of possiblePaths) {
+    if (p && fs.existsSync(p)) return p;
+  }
+  return null;
+};
+
 const getBrowserInstance = async () => {
   if (cachedBrowser) {
     try {
@@ -24,30 +42,47 @@ const getBrowserInstance = async () => {
     }
   }
 
+  const uniqueProfileDir = path.join(
+    os.tmpdir(),
+    `puppeteer_quote_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`
+  );
+
+  const defaultArgs = [
+    "--no-sandbox",
+    "--disable-setuid-sandbox",
+    "--disable-dev-shm-usage",
+    "--disable-gpu",
+    "--no-zygote",
+    "--disable-extensions",
+    "--disable-software-rasterizer",
+  ];
+
   if (process.platform === "win32") {
     const localPuppeteer = await import("puppeteer");
-    cachedBrowser = await localPuppeteer.default.launch({
+    const chromePath = getChromeExecutablePath();
+    const launchOptions = {
       headless: true,
-      args: ["--no-sandbox", "--disable-setuid-sandbox"],
-    });
+      userDataDir: uniqueProfileDir,
+      args: defaultArgs,
+    };
+    if (chromePath) {
+      launchOptions.executablePath = chromePath;
+    }
+    cachedBrowser = await localPuppeteer.default.launch(launchOptions);
   } else {
+    let execPath;
+    try {
+      execPath = await chromium.executablePath();
+    } catch (e) {
+      execPath = getChromeExecutablePath();
+    }
+
     cachedBrowser = await puppeteer.launch({
-      args: [
-        ...chromium.args,
-        "--disable-webgl",
-        "--disable-extensions",
-        "--disable-dev-shm-usage",
-        "--disable-setuid-sandbox",
-        "--disable-gpu",
-        "--no-sandbox",
-        "--no-zygote",
-        "--single-process",
-        "--ignore-gpu-blacklist",
-        "--disable-software-rasterizer",
-      ],
+      args: [...(chromium.args || []), ...defaultArgs],
       defaultViewport: chromium.defaultViewport,
-      executablePath: await chromium.executablePath(),
-      headless: chromium.headless,
+      executablePath: execPath,
+      userDataDir: uniqueProfileDir,
+      headless: true,
     });
   }
 
@@ -71,7 +106,8 @@ async function paginateRowsByHeight(page, items, css) {
     deviceScaleFactor: 1,
   });
 
-  const tempHTML = `
+  try {
+    const html = `
 <!doctype html>
 <html>
 <head>
@@ -96,6 +132,15 @@ ul { margin:0; padding-left:16px; }
 <main class="main-content">
   <div class="page-body">
     <table class="items-table">
+      <thead>
+        <tr>
+          <th>Category</th>
+          <th>Service</th>
+          <th>Description</th>
+          <th>Quantity</th>
+          <th>Total</th>
+        </tr>
+      </thead>
       <tbody>
         ${items
           .map((i) => {
@@ -126,44 +171,51 @@ ul { margin:0; padding-left:16px; }
 </body>
 </html>`;
 
-  console.time("PDF | paginateRowsByHeight | setContent");
-  await page.setContent(tempHTML, { waitUntil: "domcontentloaded" });
-  console.timeEnd("PDF | paginateRowsByHeight | setContent");
+    console.time("PDF | paginateRowsByHeight | setContent");
+    await page.setContent(html, { waitUntil: "domcontentloaded" });
+    console.timeEnd("PDF | paginateRowsByHeight | setContent");
 
-  console.time("PDF | paginateRowsByHeight | measureRows");
-  const rowHeights = await page.evaluate(() =>
-    Array.from(document.querySelectorAll("tr")).map((tr) => tr.offsetHeight)
-  );
-  console.timeEnd("PDF | paginateRowsByHeight | measureRows");
+    console.time("PDF | paginateRowsByHeight | measureRows");
+    const { headerHeight, rowHeights } = await page.evaluate(() => ({
+      headerHeight: document.querySelector("thead")?.offsetHeight || 48,
+      rowHeights: Array.from(document.querySelectorAll("tbody tr")).map(
+        (tr) => tr.offsetHeight
+      ),
+    }));
+    console.timeEnd("PDF | paginateRowsByHeight | measureRows");
 
-  const MAX_FIRST = 460;
-  const MAX_NEXT = 560;
+    const MAX_FIRST = Math.max(280, 440 - headerHeight);
+    const MAX_NEXT = Math.max(360, 560 - headerHeight);
 
-  let pages = [];
-  let current = [];
-  let height = 0;
-  let limit = MAX_FIRST;
+    let pages = [];
+    let current = [];
+    let height = 0;
+    let limit = MAX_FIRST;
 
-  items.forEach((item, idx) => {
-    const h = rowHeights[idx] || 28;
+    items.forEach((item, idx) => {
+      const h = rowHeights[idx] || 28;
 
-    if (height + h > limit) {
-      pages.push(current);
-      current = [item];
-      height = h;
-      if (pages.length === 1) limit = MAX_NEXT;
-    } else {
-      current.push(item);
-      height += h;
-    }
-  });
+      if (current.length > 0 && height + h > limit) {
+        pages.push(current);
+        current = [item];
+        height = h;
+        if (pages.length === 1) limit = MAX_NEXT;
+      } else {
+        current.push(item);
+        height += h;
+      }
+    });
 
-  if (current.length) pages.push(current);
+    if (current.length) pages.push(current);
 
-  console.timeEnd("PDF | paginateRowsByHeight");
-  console.log("PDF | paginateRowsByHeight | pages:", pages.length);
+    console.timeEnd("PDF | paginateRowsByHeight");
+    console.log("PDF | paginateRowsByHeight | pages:", pages.length);
 
-  return pages;
+    return pages;
+  } catch (err) {
+    console.timeEnd("PDF | paginateRowsByHeight");
+    throw err;
+  }
 }
 
 function escapeHtml(str = "") {
@@ -186,6 +238,8 @@ export const generateQuotePdfBuffer = async ({
   console.time("PDF | TOTAL");
   console.log("PDF | items:", items.length, "| notes:", notes.length);
 
+  let page = null;
+
   try {
     console.time("PDF | readFiles");
     const templatePath = path.join(__dirname, "../templates/quoteTemplate.ejs");
@@ -199,7 +253,7 @@ export const generateQuotePdfBuffer = async ({
     console.timeEnd("PDF | launchBrowser");
 
     console.time("PDF | pagination");
-    const page = await browser.newPage();
+    page = await browser.newPage();
     const pages = await paginateRowsByHeight(page, items, css);
     console.timeEnd("PDF | pagination");
 
@@ -251,13 +305,15 @@ export const generateQuotePdfBuffer = async ({
     });
     console.timeEnd("PDF | page.pdf");
 
-    await page.close();
-
     console.timeEnd("PDF | TOTAL");
     return Buffer.from(pdfBuffer);
   } catch (err) {
     console.timeEnd("PDF | TOTAL");
     console.error("PDF Generation Error:", err);
     throw err;
+  } finally {
+    if (page) {
+      await page.close().catch(() => {});
+    }
   }
 };

@@ -1,14 +1,19 @@
 import { useEffect, useState } from "react";
 import Loader from "../../components/Loader/Loader";
 import InlineLoader from "../../components/UI/InlineLoader";
+import EditQuotationModal from "./EditQuotationModal";
 import styles from "./AllQuotations.module.css";
 import { getAllQuotesAPI, deleteQuoteAPI } from "../../api/admin.api";
 import toast from "react-hot-toast";
+
+const QUOTATION_APP_URL =
+  import.meta.env.VITE_QUOTATION_URL || "https://quotation.vidyadigitalstudio.com";
 
 export default function AllQuotations() {
   const [quotes, setQuotes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [deletingId, setDeletingId] = useState(null);
+  const [editingQuote, setEditingQuote] = useState(null);
 
   const [page, setPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(10);
@@ -62,9 +67,7 @@ export default function AllQuotations() {
           <h2 className={styles.title}>All Quotations</h2>
           <button
             className={styles.createBtn}
-            onClick={() =>
-              window.open("https://quotation.vidyadigitalstudio.com/", "_blank")
-            }
+            onClick={() => window.open(`${QUOTATION_APP_URL}/admin`, "_blank")}
           >
             + Create Quotation
           </button>
@@ -93,13 +96,17 @@ export default function AllQuotations() {
               ) : (
                 paginated.map((q, index) => {
                   const categories = [
-                    ...new Set(q.items.map((i) => i.category.trim())),
+                    ...new Set(
+                      (q.items || [])
+                        .map((i) => (i.category || "").trim())
+                        .filter(Boolean)
+                    ),
                   ];
 
                   return (
                     <tr key={q._id}>
                       <td>{start + index + 1}</td>
-                      <td>{q.client.name}</td>
+                      <td>{q.client?.name || "—"}</td>
 
                       <td>
                         <div className={styles.categoryList}>
@@ -112,7 +119,7 @@ export default function AllQuotations() {
                       </td>
 
                       <td className={styles.amount}>
-                        ₹{q.subtotal.toLocaleString()}
+                        ₹{(Number(q.subtotal) || 0).toLocaleString("en-IN")}
                       </td>
 
                       <td>
@@ -134,13 +141,23 @@ export default function AllQuotations() {
                         })}
                       </td>
                       <td>
-                        <button
-                          className={styles.deleteBtn}
-                          onClick={() => handleDelete(q._id)}
-                          disabled={deletingId === q._id}
-                        >
-                          {deletingId === q._id ? <InlineLoader size={12} /> : "Delete"}
-                        </button>
+                        <div className={styles.actionBtns}>
+                          <button
+                            type="button"
+                            className={styles.editBtn}
+                            onClick={() => setEditingQuote(q)}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.deleteBtn}
+                            onClick={() => handleDelete(q._id)}
+                            disabled={deletingId === q._id}
+                          >
+                            {deletingId === q._id ? <InlineLoader size={12} /> : "Delete"}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -194,6 +211,18 @@ export default function AllQuotations() {
           </table>
         </div>
       </div>
+
+      {editingQuote && (
+        <EditQuotationModal
+          quote={editingQuote}
+          onClose={() => setEditingQuote(null)}
+          onUpdated={(updated) => {
+            setQuotes((prev) =>
+              prev.map((q) => (q._id === updated._id ? updated : q))
+            );
+          }}
+        />
+      )}
     </div>
   );
 }

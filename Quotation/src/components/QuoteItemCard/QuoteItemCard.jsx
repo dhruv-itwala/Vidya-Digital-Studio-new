@@ -1,5 +1,6 @@
 // src/components/QuoteItemCard/QuoteItemCard.jsx
 import React from "react";
+import styles from "./QuoteItemCard.module.css";
 
 const QuoteItemCard = ({ item, onDelete }) => {
   return (
@@ -21,6 +22,7 @@ const QuoteItemCard = ({ item, onDelete }) => {
       <div className={styles.cardRight}>
         <div className={styles.price}>₹{item.total}</div>
         <button
+          type="button"
           className={styles.deleteBtn}
           onClick={() => onDelete(item.id, item.option)}
         >

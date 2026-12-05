@@ -2,7 +2,7 @@
 import React from "react";
 import styles from "./PopupModal.module.css";
 
-const PopupModal = ({ open, status, email, pdfUrl, onClose }) => {
+const PopupModal = ({ open, status, email, pdfUrl, errorMessage, onClose }) => {
   if (!open) return null;
 
   const showCloseX = status === "success" || status === "error";
@@ -47,7 +47,9 @@ const PopupModal = ({ open, status, email, pdfUrl, onClose }) => {
         {status === "error" && (
           <div className={styles.centerBox}>
             <h3 className={styles.title}>Failed to Generate</h3>
-            <p className={styles.subText}>Something went wrong.</p>
+            <p className={styles.subText}>
+              {errorMessage || "Something went wrong."}
+            </p>
 
             <button className={styles.tryAgainBtn} onClick={onClose}>
               Close

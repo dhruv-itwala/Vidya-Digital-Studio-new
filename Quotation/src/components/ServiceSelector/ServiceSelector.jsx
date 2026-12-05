@@ -2,10 +2,10 @@
 
 import React, { useEffect, useState } from "react";
 import { useFormContext, useFieldArray } from "react-hook-form";
+import { toast } from "react-toastify";
 import useServicePrices from "../../hooks/useServicePrices";
 import styles from "../styles/quote.module.css";
 
-const SPECIAL = ["Content Production", "Content Distribution"];
 const unitTypes = [
   "perWord",
   "perPage",
@@ -21,36 +21,21 @@ const unitTypes = [
   "perAd",
   "perRender",
   "perDesign",
+  "perTemplate",
+  "perBanner",
+  "perThumbnail",
 ];
 
 const ServiceSelector = ({
   validateServiceAdd,
-  lockedCategory,
   resetSystem,
   isAdmin,
 }) => {
-  const { getValues, control, watch } = useFormContext();
+  const { getValues, control } = useFormContext();
   const { append, update } = useFieldArray({ control, name: "services" });
 
   const { servicePrices, loading, error } = useServicePrices();
-  const servicesList = watch("services") || [];
-
-  /** UNLOCK */
-  useEffect(() => {
-    if (servicesList.length === 0 && lockedCategory) resetSystem();
-  }, [servicesList.length]);
-
-  const categories = Object.keys(servicePrices || {});
-
-  const filteredCategories = categories.filter((cat) => {
-    if (!lockedCategory) return true;
-    if (lockedCategory === "Content Production")
-      return cat === "Content Production";
-    if (lockedCategory === "Content Distribution")
-      return cat === "Content Distribution";
-    if (lockedCategory === "normal") return !SPECIAL.includes(cat);
-    return true;
-  });
+  const filteredCategories = Object.keys(servicePrices || {});
 
   // Standard service selector states
   const [category, setCategory] = useState("");
@@ -82,36 +67,56 @@ const ServiceSelector = ({
     if (!selectedData) return;
 
     let t = 0;
-    if (selectedData.priceType === "fixed") t = selectedData.price;
-    else if (unitTypes.includes(selectedData.priceType))
-      t = quantity * selectedData.price;
-    else if (selectedData.priceType === "range") t = selectedData.priceRange[0];
-    // else if (selectedData.priceType === "multiOption")
-    // t = selectedData.options[optionKey];
-    else if (selectedData.priceType === "multiOption")
-      t = selectedData.options?.[optionKey] || 0;
+    if (selectedData.priceType === "fixed") {
+      t = Number(selectedData.price) || 0;
+    } else if (unitTypes.includes(selectedData.priceType)) {
+      t = (Number(quantity) || 0) * (Number(selectedData.price) || 0);
+    } else if (selectedData.priceType === "range") {
+      t = Number(selectedData.priceRange?.[0]) || 0;
+    } else if (selectedData.priceType === "multiOption") {
+      t = Number(selectedData.options?.[optionKey]) || 0;
+    }
 
     setTotal(Number(t) || 0);
   }, [quantity, optionKey, selectedData]);
 
   /** ADD SERVICE */
   const handleAdd = () => {
-    if (!category || !service || !selectedData)
-      return alert("Select a service properly.");
+    if (!category || !service || !selectedData) {
+      return toast.error("Please select both a category and a service.");
+    }
+
+    if (selectedData.priceType === "multiOption" && !optionKey) {
+      return toast.error("Please select an option.");
+    }
+
+    const isUnitBased = unitTypes.includes(selectedData.priceType);
+    if (isUnitBased && (!quantity || Number(quantity) <= 0)) {
+      return toast.error("Please enter a quantity of at least 1.");
+    }
+
+    const resolvedQuantity =
+      selectedData.priceType === "fixed" ||
+      selectedData.priceType === "range" ||
+      selectedData.priceType === "multiOption"
+        ? 1
+        : Number(quantity) || 1;
+
+    const resolvedUnitPrice =
+      selectedData.priceType === "multiOption"
+        ? Number(selectedData.options?.[optionKey]) || 0
+        : selectedData.priceType === "range"
+        ? Number(selectedData.priceRange?.[0]) || 0
+        : Number(selectedData.price) || 0;
 
     const newItem = {
       category,
       service,
       id: selectedData.id,
       description: selectedData.description || "",
-      quantity: selectedData.priceType === "fixed" ? 1 : Number(quantity),
+      quantity: resolvedQuantity,
       option: selectedData.priceType === "multiOption" ? optionKey : null,
-      // unitPrice: selectedData.price || 0,
-      unitPrice:
-        selectedData.priceType === "multiOption"
-          ? selectedData.options?.[optionKey] || 0
-          : selectedData.price || 0,
-
+      unitPrice: resolvedUnitPrice,
       total: calculatedTotal,
     };
 
@@ -123,14 +128,15 @@ const ServiceSelector = ({
         it.category === newItem.category &&
         it.service === newItem.service &&
         (it.option || "") === (newItem.option || "") &&
-        it.unitPrice === newItem.unitPrice,
+        it.unitPrice === newItem.unitPrice
     );
 
     if (idx !== -1) {
+      const nextQty = current[idx].quantity + newItem.quantity;
       update(idx, {
         ...current[idx],
-        quantity: current[idx].quantity + newItem.quantity,
-        total: (current[idx].quantity + newItem.quantity) * newItem.unitPrice,
+        quantity: nextQty,
+        total: nextQty * newItem.unitPrice,
       });
     } else {
       append(newItem);
@@ -175,17 +181,23 @@ const ServiceSelector = ({
   /** Save custom row */
   const saveCustom = () => {
     if (
-      !custom.category ||
-      !custom.service ||
-      !custom.quantity ||
-      !custom.unitPrice
+      !custom.category?.trim() ||
+      !custom.service?.trim() ||
+      Number(custom.quantity) <= 0 ||
+      Number(custom.unitPrice) < 0 ||
+      custom.unitPrice === ""
     ) {
-      alert("Fill all required custom fields");
+      toast.error("Please fill all required custom fields with valid numbers.");
       return;
     }
 
     append({
       ...custom,
+      category: custom.category.trim(),
+      service: custom.service.trim(),
+      quantity: Number(custom.quantity),
+      unitPrice: Number(custom.unitPrice),
+      total: Number(custom.quantity) * Number(custom.unitPrice),
       id: "custom_" + Date.now(),
       option: null,
     });
@@ -282,11 +294,12 @@ const ServiceSelector = ({
       )}
 
       <div className={styles.selectorActions}>
-        <button className={styles.addButton} onClick={handleAdd}>
+        <button type="button" className={styles.addButton} onClick={handleAdd}>
           Add Service
         </button>
         {isAdmin && (
           <button
+            type="button"
             className={styles.addButton}
             onClick={() => setShowCustom(!showCustom)}
           >
@@ -349,10 +362,11 @@ const ServiceSelector = ({
           </p>
 
           <div className={styles.customActions}>
-            <button className={styles.saveCustom} onClick={saveCustom}>
+            <button type="button" className={styles.saveCustom} onClick={saveCustom}>
               Add
             </button>
             <button
+              type="button"
               className={styles.cancelCustom}
               onClick={() => setShowCustom(false)}
             >

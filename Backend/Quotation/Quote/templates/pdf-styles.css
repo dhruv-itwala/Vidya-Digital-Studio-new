@@ -1,7 +1,7 @@
 /* templates/pdf-styles.css */
 @page {
   size: A4;
-  margin: 15mm 0mm 0mm 0mm;
+  margin: 15mm 0mm 15mm 0mm;
 }
 :root {
   --green: #0f5c44;
@@ -69,7 +69,7 @@ body {
   margin-bottom: 0px;
 }
 .contact-bar.other-page {
-  margin-bottom: 150px;
+  margin-bottom: 0px;
 }
 
 .watermark {
@@ -292,7 +292,7 @@ li {
   margin-top: 10px;
 }
 .page:not(:first-child) .page-body {
-  margin-top: 200px;
+  margin-top: var(--top-offset);
 }
 
 /* Force page break after each .page section except last */
