@@ -1,0 +1,457 @@
+/* PublicFormPage.module.css */
+.pageBg {
+  min-height: 100vh;
+  background: var(--soft-ivory, #f4f0e8);
+  padding: 36px 16px 56px 16px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.formWrapper {
+  width: 100%;
+  max-width: 720px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.headerCard {
+  background: #ffffff;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(34, 34, 34, 0.08);
+  box-shadow: 0 6px 24px rgba(15, 92, 68, 0.08);
+}
+
+.topAccent {
+  height: 10px;
+  background: linear-gradient(90deg, #0f5c44 0%, #10b981 100%);
+}
+
+.headerBody {
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.brandLogo {
+  height: 38px;
+  width: auto;
+  align-self: flex-start;
+  object-fit: contain;
+}
+
+.formTitle {
+  margin: 4px 0 0 0;
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: #1e293b;
+  line-height: 1.25;
+}
+
+.formDesc {
+  margin: 0;
+  font-size: 0.95rem;
+  color: #475569;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.requiredNote {
+  margin: 4px 0 0 0;
+  font-size: 0.8rem;
+  color: #dc2626;
+  font-weight: 600;
+}
+
+.questionsList {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.qCard {
+  background: #ffffff;
+  border-radius: 14px;
+  padding: 22px 24px;
+  border: 1px solid rgba(34, 34, 34, 0.08);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: border-color 0.15s ease;
+}
+
+.qCardError {
+  border-color: #ef4444;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.1);
+}
+
+.qLabel {
+  font-size: 1rem;
+  font-weight: 600;
+  color: #0f172a;
+  display: flex;
+  gap: 4px;
+  line-height: 1.4;
+}
+
+.reqStar {
+  color: #dc2626;
+}
+
+.textInput,
+.textareaInput,
+.selectInput {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  font-size: 0.94rem;
+  color: #0f172a;
+  outline: none;
+  background: #f8fafc;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.textInput:focus,
+.textareaInput:focus,
+.selectInput:focus {
+  border-color: #0f5c44;
+  background: #ffffff;
+}
+
+.choiceList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.choiceItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 9px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  font-size: 0.92rem;
+  color: #1e293b;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.choiceItem:hover {
+  background: #f1f5f9;
+}
+
+.choiceSelected {
+  border-color: #0f5c44;
+  background: rgba(15, 92, 68, 0.07);
+  font-weight: 600;
+}
+
+.choiceItem input {
+  width: 16px;
+  height: 16px;
+  accent-color: #0f5c44;
+  cursor: pointer;
+}
+
+.otherInput {
+  width: 100%;
+  margin-top: 4px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid #0f5c44;
+  background: #ffffff;
+  font-size: 0.92rem;
+  color: #0f172a;
+  outline: none;
+  box-shadow: 0 2px 6px rgba(15, 92, 68, 0.08);
+}
+
+.yesNoRow {
+  display: flex;
+  gap: 10px;
+}
+
+.yesNoBtn {
+  flex: 1;
+  max-width: 150px;
+  padding: 10px 16px;
+  border-radius: 9px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.yesNoActive {
+  background: #0f5c44;
+  color: #ffffff;
+  border-color: #0f5c44;
+}
+
+.ratingRow {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.starBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.starActive {
+  border-color: #f59e0b;
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.fileDropZone {
+  position: relative;
+}
+
+.hiddenFileInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}
+
+.fileDropLabel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px;
+  border-radius: 10px;
+  border: 2px dashed #cbd5e1;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.88rem;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.fileDropLabel:hover {
+  border-color: #0f5c44;
+  background: rgba(15, 92, 68, 0.04);
+}
+
+.pickedFile {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #0f5c44;
+  font-weight: 700;
+}
+
+.fieldErrorText {
+  margin: 0;
+  font-size: 0.82rem;
+  color: #dc2626;
+  font-weight: 600;
+}
+
+.submitRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 6px;
+  gap: 12px;
+}
+
+.submitBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 13px 26px;
+  border-radius: 10px;
+  border: none;
+  background: #0f5c44;
+  color: #ffffff;
+  font-size: 0.96rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(15, 92, 68, 0.25);
+}
+
+.submitBtn:hover:not(:disabled) {
+  background: #0c4d39;
+}
+
+.submitBtn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.clearBtn {
+  background: transparent;
+  border: none;
+  color: #0f5c44;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.clearBtn:hover {
+  text-decoration: underline;
+}
+
+.formFooter {
+  text-align: center;
+  margin-top: 16px;
+  font-size: 0.82rem;
+  color: #64748b;
+}
+
+.emailGateHint {
+  margin: -4px 0 2px 0;
+  font-size: 0.85rem;
+  color: #64748b;
+}
+
+.verifiedEmailBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: rgba(15, 92, 68, 0.07);
+  border: 1px solid rgba(15, 92, 68, 0.18);
+}
+
+.verifiedEmailText {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86rem;
+  color: #0f5c44;
+}
+
+.changeEmailBtn {
+  background: transparent;
+  border: none;
+  color: #0f5c44;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.alreadySubmittedBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 16px 8px;
+}
+
+.alreadySubmittedBox h3 {
+  margin: 0;
+  font-size: 1.25rem;
+  color: #0f172a;
+}
+
+.alreadySubmittedBox p {
+  margin: 0;
+  font-size: 0.92rem;
+  color: #475569;
+  line-height: 1.5;
+  max-width: 460px;
+}
+
+/* STATUS / THANK YOU CARD */
+.statusCard {
+  width: 100%;
+  max-width: 520px;
+  margin: 48px auto;
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 40px 28px;
+  text-align: center;
+  box-shadow: 0 12px 32px rgba(15, 92, 68, 0.1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.statusCard .brandLogo {
+  align-self: center;
+  margin-bottom: 6px;
+}
+
+.statusCard h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  color: #0f172a;
+}
+
+.statusCard p {
+  margin: 0;
+  color: #475569;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.secondaryBtn {
+  margin-top: 8px;
+  padding: 10px 18px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f5c44;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.spinner {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 4px solid rgba(15, 92, 68, 0.15);
+  border-top-color: #0f5c44;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 600px) {
+  .headerBody,
+  .qCard {
+    padding: 18px;
+  }
+  .formTitle {
+    font-size: 1.4rem;
+  }
+}

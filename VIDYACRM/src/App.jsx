@@ -93,6 +93,8 @@ const HRTickets = React.lazy(() => import("./pages/Tickets/HRTickets"));
 const PayrollManagement = React.lazy(() => import("./pages/Payroll/PayrollManagement"));
 const MyPayslips = React.lazy(() => import("./pages/Payroll/MyPayslips"));
 const WhatsAppChats = React.lazy(() => import("./pages/WhatsApp/WhatsAppChats"));
+const FormsPage = React.lazy(() => import("./pages/Forms/FormsPage"));
+const PublicFormPage = React.lazy(() => import("./pages/Forms/PublicFormPage"));
 
 // Client Portal Lazy Loads
 const ClientDashboard = React.lazy(() => import("./components/ClientPortal/ClientDashboard"));
@@ -121,6 +123,9 @@ export default function App() {
         <Routes>
           {/* LOGIN */}
           <Route path="/login" element={<Login />} />
+
+          {/* PUBLIC CLIENT FORMS */}
+          <Route path="/f/:slug" element={<PublicFormPage />} />
 
           {/* ROOT */}
           <Route
@@ -239,6 +244,7 @@ export default function App() {
             <Route path="invoices/create-invoice" element={<InvoiceBuilderPage />} />
             <Route path="invoices/:id/edit" element={<InvoiceBuilderPage />} />
             <Route path="whatsapp-chats" element={<WhatsAppChats />} />
+            <Route path="forms" element={<FormsPage />} />
             <Route path="finance" element={<FinanceDashboardPage />} />
             <Route path="expenses" element={<ExpensesPage />} />
             <Route path="cash-accounts" element={<CashAccountsPage />} />
@@ -307,6 +313,7 @@ export default function App() {
             <Route path="invoices/:id/edit" element={<InvoiceBuilderPage />} />
             <Route path="notices" element={<NoticeBoard />} />
             <Route path="whatsapp-chats" element={<WhatsAppChats />} />
+            <Route path="forms" element={<FormsPage />} />
             <Route path="finance" element={<FinanceDashboardPage />} />
             <Route path="expenses" element={<ExpensesPage />} />
             <Route path="cash-accounts" element={<CashAccountsPage />} />

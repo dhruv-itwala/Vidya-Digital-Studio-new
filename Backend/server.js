@@ -49,6 +49,7 @@ import payrollRoutes from "./StaffCRM/Payroll/payroll.routes.js";
 
 import financeRoutes from "./Finance/routes/Finance.routes.js";
 import aiAssistantRoutes from "./StaffCRM/AIAssistant/aiAssistant.routes.js";
+import formRoutes from "./StaffCRM/Forms/form.routes.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -171,6 +172,9 @@ app.use(`/api/${VERSION}/finance`, financeRoutes);
 
 // AI Assistant Voice & Chatbot Routes
 app.use(`/api/${VERSION}/ai`, aiAssistantRoutes);
+
+// Custom Client Forms Routes
+app.use(`/api/${VERSION}/forms`, formRoutes);
 
 app.use(globalErrorHandler);
 

@@ -22,6 +22,7 @@ export const NAVBAR_MENUS = {
     { label: "Bank & Cash Accounts", path: "/admin/cash-accounts" },
     { label: "Leads", path: "/admin/leads" },
     { label: "Clients", path: "/admin/clients" },
+    { label: "Client Forms", path: "/admin/forms" },
     { label: "WhatsApp Chats", path: "/admin/whatsapp-chats" },
 
     "divider",
@@ -56,6 +57,7 @@ export const NAVBAR_MENUS = {
     // Clients and sales
         { label: "Leads", path: "/admin/leads" },
     { label: "Clients", path: "/admin/clients" },
+    { label: "Client Forms", path: "/admin/forms" },
     { label: "WhatsApp Chats", path: "/admin/whatsapp-chats" },
 
      "divider",
@@ -115,6 +117,7 @@ export const NAVBAR_MENUS = {
     // Clients and sales
     { label: "Leads", path: "/hr/leads" },
     { label: "Clients", path: "/hr/clients" },
+    { label: "Client Forms", path: "/hr/forms" },
     { label: "WhatsApp Chats", path: "/hr/whatsapp-chats" },
 
      "divider",

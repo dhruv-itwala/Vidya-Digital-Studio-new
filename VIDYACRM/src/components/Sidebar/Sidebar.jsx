@@ -37,6 +37,7 @@ import {
   FiLogOut,
   FiX,
   FiCircle,
+  FiClipboard,
 } from "react-icons/fi";
 const getMenuIcon = (label = "") => {
   const key = label.trim().toLowerCase();
@@ -71,6 +72,8 @@ const getMenuIcon = (label = "") => {
       return FiUserPlus;
     case "clients":
       return FiUsers;
+    case "client forms":
+      return FiClipboard;
     case "whatsapp chats":
       return FiMessageSquare;
     case "employees":
