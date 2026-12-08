@@ -143,6 +143,8 @@ export const generateInvoicePdfBuffer = async ({
   notes = [],
   bankDetails = {},
   status = "unpaid",
+  paidAmount = 0,
+  cancellationReason = "",
 }) => {
   console.time("Invoice PDF | Total Duration");
 
@@ -183,7 +185,9 @@ export const generateInvoicePdfBuffer = async ({
     const numTotal = Number(totalAmount) || 0;
 
     let payableAmount = 0;
-    if (typeof amountToBePaid === "number" && amountToBePaid > 0) {
+    if (status === "cancelled") {
+      payableAmount = 0;
+    } else if (typeof amountToBePaid === "number" && amountToBePaid >= 0) {
       payableAmount = Number(amountToBePaid);
     } else if (invoiceType === "advance") {
       payableAmount = numAdvance > 0 ? numAdvance : numTotal;
@@ -250,6 +254,8 @@ export const generateInvoicePdfBuffer = async ({
       bankDetails: finalBankDetails,
       payableAmount,
       status,
+      paidAmount: Number(paidAmount) || 0,
+      cancellationReason,
       css,
       qrCodeDataUri,
       logoUrl:

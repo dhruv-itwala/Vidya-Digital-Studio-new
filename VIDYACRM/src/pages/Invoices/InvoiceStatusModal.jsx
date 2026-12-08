@@ -4,11 +4,54 @@ import { updateInvoiceStatusAPI } from "../../api/invoice.api";
 import { getCashAccountsAPI } from "../../api/finance.api";
 import styles from "./InvoicePreviewModal.module.css";
 import toast from "react-hot-toast";
-import { FiX, FiCheckCircle, FiClock, FiDollarSign } from "react-icons/fi";
+import { FiX, FiCheckCircle, FiXCircle } from "react-icons/fi";
 
-export default function InvoiceStatusModal({ isOpen, onClose, invoice, onUpdated }) {
-  const [status, setStatus] = useState("received"); // "received" | "partial received" | "pending"
+const getBillAndPaid = (invoice) => {
+  const total = Number(invoice?.totalAmount) || 0;
+  const advance = Number(invoice?.advanceAmount) || 0;
+  const remaining =
+    typeof invoice?.remainingAmount === "number"
+      ? invoice.remainingAmount
+      : Math.max(0, total - advance);
+  const invoiceType =
+    invoice?.invoiceType ||
+    (advance > 0 && advance < total ? "advance" : "regular");
+
+  const billAmount =
+    Number(invoice?.amountToBePaid) ||
+    (invoiceType === "advance"
+      ? advance || total
+      : invoiceType === "remaining"
+      ? remaining || Math.max(0, total - advance)
+      : total);
+
+  const curStatus = (invoice?.status || "unpaid").toLowerCase();
+  const alreadyPaid =
+    Number(invoice?.paidAmount) > 0
+      ? Number(invoice.paidAmount)
+      : curStatus === "paid" || curStatus === "received"
+      ? billAmount
+      : 0;
+
+  const currentDue =
+    curStatus === "paid" || curStatus === "received" || curStatus === "cancelled"
+      ? 0
+      : Math.max(0, billAmount - alreadyPaid);
+
+  return { total, advance, invoiceType, billAmount, alreadyPaid, currentDue };
+};
+
+export default function InvoiceStatusModal({
+  isOpen,
+  onClose,
+  invoice,
+  onUpdated,
+  initialStatus = "received",
+}) {
+  const [status, setStatus] = useState(initialStatus); // "received" | "partial received" | "pending" | "cancelled"
   const [receivedAmount, setReceivedAmount] = useState("");
+  const [retainedAmount, setRetainedAmount] = useState("0");
+  const [cancellationReason, setCancellationReason] = useState("");
   const [cashAccountId, setCashAccountId] = useState("");
   const [recordInBank, setRecordInBank] = useState(true);
   const [notes, setNotes] = useState("");
@@ -17,25 +60,15 @@ export default function InvoiceStatusModal({ isOpen, onClose, invoice, onUpdated
 
   useEffect(() => {
     if (isOpen && invoice) {
-      const total = Number(invoice.totalAmount) || 0;
-      const advance = Number(invoice.advanceAmount) || 0;
-      const remaining =
-        typeof invoice.remainingAmount === "number"
-          ? invoice.remainingAmount
-          : Math.max(0, total - advance);
+      const { alreadyPaid, currentDue } = getBillAndPaid(invoice);
+      const startStatus =
+        initialStatus ||
+        ((invoice.status || "").toLowerCase() === "cancelled" ? "cancelled" : "received");
 
-      const invoiceType =
-        invoice.invoiceType ||
-        (advance > 0 && advance < total ? "advance" : "regular");
-
-      const due =
-        invoice.status === "paid" || invoice.status === "received"
-          ? 0
-          : invoice.amountToBePaid || (remaining > 0 ? remaining : total);
-
-      setStatus("received");
-      setReceivedAmount(due);
-
+      setStatus(startStatus);
+      setReceivedAmount(currentDue);
+      setRetainedAmount(String(alreadyPaid));
+      setCancellationReason(invoice.cancellationReason || "");
       setNotes(`Payment for ${invoice.invoiceNumber}`);
 
       getCashAccountsAPI()
@@ -49,27 +82,28 @@ export default function InvoiceStatusModal({ isOpen, onClose, invoice, onUpdated
         })
         .catch((err) => console.warn("Failed to load accounts for invoice status:", err));
     }
-  }, [isOpen, invoice]);
+  }, [isOpen, invoice, initialStatus]);
 
   if (!isOpen || !invoice) return null;
 
-  const total = Number(invoice.totalAmount) || 0;
-  const currentAdvance = Number(invoice.advanceAmount) || 0;
-  const remaining =
-    typeof invoice.remainingAmount === "number"
-      ? invoice.remainingAmount
-      : Math.max(0, total - currentAdvance);
+  const { total, invoiceType, billAmount, alreadyPaid, currentDue } =
+    getBillAndPaid(invoice);
 
-  const invoiceType =
-    invoice.invoiceType ||
-    (currentAdvance > 0 && currentAdvance < total ? "advance" : "regular");
+  const parsedRetained =
+    retainedAmount === "" ? 0 : Math.max(0, Number(retainedAmount) || 0);
+  const maxRetainable = Math.max(total, billAmount);
+  const additionalCashOnCancel = Math.max(0, parsedRetained - alreadyPaid);
+  const isCancelledMode = status === "cancelled";
+  const shouldShowBankBox =
+    ((status === "received" || status === "partial received") && currentDue > 0) ||
+    (isCancelledMode && additionalCashOnCancel > 0);
 
-  const currentDue =
-    invoice.status === "paid" || invoice.status === "received"
-      ? 0
-      : invoice.amountToBePaid || (remaining > 0 ? remaining : total);
-
-  const invoiceBillAmount = currentDue;
+  const handleStatusChoice = (nextStatus) => {
+    setStatus(nextStatus);
+    if (nextStatus === "cancelled") {
+      setRetainedAmount(String(alreadyPaid));
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -80,22 +114,47 @@ export default function InvoiceStatusModal({ isOpen, onClose, invoice, onUpdated
         return toast.error("Please enter a valid partial amount received.");
       }
       if (added > currentDue && currentDue > 0) {
-        return toast.error(`Received amount cannot exceed current balance due (₹${currentDue.toLocaleString("en-IN")})`);
+        return toast.error(
+          `Received amount cannot exceed current balance due (₹${currentDue.toLocaleString("en-IN")})`
+        );
+      }
+    }
+
+    if (isCancelledMode) {
+      const val = Number(retainedAmount === "" ? 0 : retainedAmount);
+      if (isNaN(val) || val < 0 || val > maxRetainable) {
+        return toast.error(
+          `Partial paid / retained amount must be between ₹0 and ₹${maxRetainable.toLocaleString("en-IN")}.`
+        );
       }
     }
 
     try {
       setSubmitting(true);
-      const payload = {
-        status,
-        receivedAmount: status === "partial received" ? Number(receivedAmount) : currentDue,
-        cashAccountId: recordInBank ? cashAccountId : null,
-        notes,
-      };
+      const payload = isCancelledMode
+        ? {
+            status: "cancelled",
+            retainedAmount: parsedRetained,
+            cancellationReason: cancellationReason.trim(),
+            cashAccountId:
+              additionalCashOnCancel > 0 && recordInBank ? cashAccountId : null,
+            notes: cancellationReason.trim() || `Cancelled ${invoice.invoiceNumber}`,
+          }
+        : {
+            status,
+            receivedAmount:
+              status === "partial received" ? Number(receivedAmount) : currentDue,
+            cashAccountId: recordInBank ? cashAccountId : null,
+            notes,
+          };
 
       const res = await updateInvoiceStatusAPI(invoice._id, payload);
       if (res.data?.success) {
-        toast.success(`Invoice status updated to ${status}`);
+        toast.success(
+          isCancelledMode
+            ? `Invoice ${invoice.invoiceNumber} moved to Cancelled`
+            : `Invoice status updated to ${status}`
+        );
         onUpdated();
         onClose();
       }
@@ -110,16 +169,23 @@ export default function InvoiceStatusModal({ isOpen, onClose, invoice, onUpdated
     <div className={styles.backdrop} onClick={onClose}>
       <div
         className={styles.dialog}
-        style={{ maxWidth: "520px", padding: "0" }}
+        style={{ maxWidth: "540px", padding: "0" }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className={styles.header}>
           <div className={styles.titleArea}>
-            <div className={styles.iconBadge} style={{ background: "#ecfdf5", color: "#0f5c44" }}>
-              <FiCheckCircle size={16} />
+            <div
+              className={styles.iconBadge}
+              style={{
+                background: isCancelledMode ? "#fef2f2" : "#ecfdf5",
+                color: isCancelledMode ? "#dc2626" : "#0f5c44",
+              }}
+            >
+              {isCancelledMode ? <FiXCircle size={16} /> : <FiCheckCircle size={16} />}
             </div>
             <span className={styles.titleText}>
-              Update Invoice Payment Status: {invoice.invoiceNumber}
+              {isCancelledMode ? "Cancel Invoice" : "Update Invoice Status"}:{" "}
+              {invoice.invoiceNumber}
             </span>
           </div>
           <button type="button" className={styles.closeBtn} onClick={onClose}>
@@ -152,15 +218,11 @@ export default function InvoiceStatusModal({ isOpen, onClose, invoice, onUpdated
             </div>
             <div>
               <div style={{ fontSize: "0.7rem", color: "#64748b", fontWeight: 700 }}>
-                {invoiceType === "advance"
-                  ? "ADVANCE TO PAY"
-                  : currentAdvance > 0
-                  ? "ADVANCE PAID"
-                  : "INVOICE TYPE"}
+                {alreadyPaid > 0 ? "ALREADY PAID" : "INVOICE TYPE"}
               </div>
               <div style={{ fontSize: "0.95rem", fontWeight: 800, color: "#0f5c44", marginTop: "2px" }}>
-                {currentAdvance > 0
-                  ? `₹${currentAdvance.toLocaleString("en-IN")}`
+                {alreadyPaid > 0
+                  ? `₹${alreadyPaid.toLocaleString("en-IN")}`
                   : (invoiceType || "REGULAR").toUpperCase()}
               </div>
             </div>
@@ -177,12 +239,12 @@ export default function InvoiceStatusModal({ isOpen, onClose, invoice, onUpdated
           {/* Status Choice */}
           <div style={{ marginBottom: "16px" }}>
             <label style={{ fontSize: "0.8125rem", fontWeight: 700, display: "block", marginBottom: "8px" }}>
-              Select Payment Status
+              Select Invoice Status
             </label>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
               <button
                 type="button"
-                onClick={() => setStatus("received")}
+                onClick={() => handleStatusChoice("received")}
                 style={{
                   padding: "10px",
                   borderRadius: "8px",
@@ -198,7 +260,7 @@ export default function InvoiceStatusModal({ isOpen, onClose, invoice, onUpdated
               </button>
               <button
                 type="button"
-                onClick={() => setStatus("partial received")}
+                onClick={() => handleStatusChoice("partial received")}
                 style={{
                   padding: "10px",
                   borderRadius: "8px",
@@ -214,7 +276,7 @@ export default function InvoiceStatusModal({ isOpen, onClose, invoice, onUpdated
               </button>
               <button
                 type="button"
-                onClick={() => setStatus("pending")}
+                onClick={() => handleStatusChoice("pending")}
                 style={{
                   padding: "10px",
                   borderRadius: "8px",
@@ -226,7 +288,23 @@ export default function InvoiceStatusModal({ isOpen, onClose, invoice, onUpdated
                   cursor: "pointer",
                 }}
               >
-                Pending
+                Pending / Unpaid
+              </button>
+              <button
+                type="button"
+                onClick={() => handleStatusChoice("cancelled")}
+                style={{
+                  padding: "10px",
+                  borderRadius: "8px",
+                  border: status === "cancelled" ? "2px solid #dc2626" : "1px solid #cbd5e1",
+                  background: status === "cancelled" ? "#fef2f2" : "#ffffff",
+                  color: status === "cancelled" ? "#b91c1c" : "#475569",
+                  fontWeight: 700,
+                  fontSize: "0.8125rem",
+                  cursor: "pointer",
+                }}
+              >
+                Cancelled
               </button>
             </div>
           </div>
@@ -262,8 +340,82 @@ export default function InvoiceStatusModal({ isOpen, onClose, invoice, onUpdated
             </div>
           )}
 
+          {/* Cancel with Partial / Advance Retained Amount */}
+          {isCancelledMode && (
+            <div
+              style={{
+                marginBottom: "16px",
+                background: "#fef2f2",
+                border: "1px solid #fecaca",
+                borderRadius: "10px",
+                padding: "14px",
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", marginBottom: "6px", flexWrap: "wrap" }}>
+                <label style={{ fontSize: "0.8125rem", fontWeight: 700, color: "#991b1b" }}>
+                  Partial / Advance Amount Paid & Retained (₹)
+                </label>
+                <div style={{ display: "flex", gap: "6px" }}>
+                  <button
+                    type="button"
+                    onClick={() => setRetainedAmount("0")}
+                    style={{
+                      padding: "3px 8px",
+                      fontSize: "0.72rem",
+                      fontWeight: 700,
+                      borderRadius: "6px",
+                      border: "1px solid #fca5a5",
+                      background: "#ffffff",
+                      color: "#991b1b",
+                      cursor: "pointer",
+                    }}
+                  >
+                    ₹0 Paid
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRetainedAmount(String(Math.round(billAmount / 2)))}
+                    style={{
+                      padding: "3px 8px",
+                      fontSize: "0.72rem",
+                      fontWeight: 700,
+                      borderRadius: "6px",
+                      border: "1px solid #fca5a5",
+                      background: "#ffffff",
+                      color: "#991b1b",
+                      cursor: "pointer",
+                    }}
+                  >
+                    50% (₹{Math.round(billAmount / 2).toLocaleString("en-IN")})
+                  </button>
+                </div>
+              </div>
+
+              <input
+                type="number"
+                min="0"
+                max={maxRetainable}
+                placeholder="Enter non-refundable amount paid by client (0 if unpaid)"
+                value={retainedAmount}
+                onChange={(e) => setRetainedAmount(e.target.value)}
+                style={{
+                  width: "100%",
+                  padding: "10px 12px",
+                  borderRadius: "8px",
+                  border: "1px solid #fca5a5",
+                  background: "#ffffff",
+                  fontSize: "0.875rem",
+                  boxSizing: "border-box",
+                }}
+              />
+              <span style={{ fontSize: "0.75rem", color: "#7f1d1d", marginTop: "6px", display: "block", lineHeight: 1.4 }}>
+                Studio keeps <strong>₹{parsedRetained.toLocaleString("en-IN")}</strong> (non-refundable). Remaining balance due becomes <strong>₹0</strong> and this invoice moves to the Cancelled section.
+              </span>
+            </div>
+          )}
+
           {/* Deposit to Bank Account checkbox */}
-          {(status === "received" || status === "partial received") && currentDue > 0 && (
+          {shouldShowBankBox && (
             <div style={{ marginBottom: "16px", background: "#f8fafc", padding: "12px", borderRadius: "8px" }}>
               <label style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer", fontSize: "0.85rem", fontWeight: 600 }}>
                 <input
@@ -271,7 +423,9 @@ export default function InvoiceStatusModal({ isOpen, onClose, invoice, onUpdated
                   checked={recordInBank}
                   onChange={(e) => setRecordInBank(e.target.checked)}
                 />
-                Credit to Studio Bank / Cash Account
+                {isCancelledMode
+                  ? `Credit retained ₹${additionalCashOnCancel.toLocaleString("en-IN")} to Studio Bank / Cash Account`
+                  : "Credit to Studio Bank / Cash Account"}
               </label>
 
               {recordInBank && (
@@ -301,13 +455,21 @@ export default function InvoiceStatusModal({ isOpen, onClose, invoice, onUpdated
 
           <div style={{ marginBottom: "20px" }}>
             <label style={{ fontSize: "0.8125rem", fontWeight: 700, display: "block", marginBottom: "6px" }}>
-              Reference / Payment Notes
+              {isCancelledMode ? "Cancellation Reason / Note" : "Reference / Payment Notes"}
             </label>
             <input
               type="text"
-              placeholder="e.g. Received via NEFT / GPay / Cash"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
+              placeholder={
+                isCancelledMode
+                  ? "e.g. Client dropped project after paying 50% advance"
+                  : "e.g. Received via NEFT / GPay / Cash"
+              }
+              value={isCancelledMode ? cancellationReason : notes}
+              onChange={(e) =>
+                isCancelledMode
+                  ? setCancellationReason(e.target.value)
+                  : setNotes(e.target.value)
+              }
               style={{
                 width: "100%",
                 padding: "10px 12px",
@@ -334,7 +496,7 @@ export default function InvoiceStatusModal({ isOpen, onClose, invoice, onUpdated
                 fontWeight: 600,
               }}
             >
-              Cancel
+              Close
             </button>
             <button
               type="submit"
@@ -342,7 +504,7 @@ export default function InvoiceStatusModal({ isOpen, onClose, invoice, onUpdated
               style={{
                 padding: "8px 18px",
                 borderRadius: "8px",
-                background: "#0f5c44",
+                background: isCancelledMode ? "#dc2626" : "#0f5c44",
                 color: "#ffffff",
                 border: "none",
                 cursor: "pointer",
@@ -350,7 +512,11 @@ export default function InvoiceStatusModal({ isOpen, onClose, invoice, onUpdated
                 fontWeight: 700,
               }}
             >
-              {submitting ? "Updating..." : "Save Payment Status"}
+              {submitting
+                ? "Updating..."
+                : isCancelledMode
+                ? "Confirm & Cancel Invoice"
+                : "Save Payment Status"}
             </button>
           </div>
         </form>

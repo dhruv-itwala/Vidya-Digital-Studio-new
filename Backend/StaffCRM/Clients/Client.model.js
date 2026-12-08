@@ -38,7 +38,7 @@ const invoiceSchema = new mongoose.Schema(
     amount: Number,
     status: {
       type: String,
-      enum: ["paid", "unpaid", "pending"],
+      enum: ["paid", "unpaid", "pending", "partial", "cancelled"],
       default: "unpaid",
     },
     issueDate: { type: Date, default: Date.now },

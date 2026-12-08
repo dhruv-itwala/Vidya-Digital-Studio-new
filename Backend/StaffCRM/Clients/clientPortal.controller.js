@@ -11,6 +11,9 @@ import {
 // Helper to normalize invoice status for Client Portal
 const normalizeClientInvoiceStatus = (inv) => {
   const st = (inv.status || "").toLowerCase();
+  if (st === "cancelled") {
+    return "cancelled";
+  }
   const total = Number(inv.totalAmount) || Number(inv.amount) || 0;
   const advance = Number(inv.advanceAmount) || 0;
   const remaining = typeof inv.remainingAmount === "number" ? inv.remainingAmount : Math.max(0, total - advance);
@@ -220,7 +223,9 @@ export const getClientDashboard = async (req, res, next) => {
     const durationLabel = `${String(cycleStart.getDate()).padStart(2, "0")} ${monthNames[cycleStart.getMonth()]} ${cycleStart.getFullYear()} – ${String(cycleEnd.getDate()).padStart(2, "0")} ${monthNames[cycleEnd.getMonth()]} ${cycleEnd.getFullYear()}`;
 
     // Compute pending payment notification if any
-    const pendingInvoice = formattedInvoices.find((i) => i.status !== "paid" && i.remainingAmount > 0);
+    const pendingInvoice = formattedInvoices.find(
+      (i) => i.status !== "paid" && i.status !== "cancelled" && i.remainingAmount > 0
+    );
 
     res.status(200).json({
       status: "success",

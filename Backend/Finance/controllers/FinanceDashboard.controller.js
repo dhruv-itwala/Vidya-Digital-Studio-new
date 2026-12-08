@@ -32,9 +32,9 @@ export const getFinanceDashboardMetrics = asyncHandler(async (req, res) => {
   const primaryAccount = accounts.find((a) => a.isDefault) || accounts[0];
   const currentCash = Number(primaryAccount?.currentBalance) || 0;
 
-  // 2. Expected Receivables from Invoices (where status is unpaid or partial)
+  // 2. Expected Receivables from Invoices (exclude paid, received, and cancelled)
   const invoices = await Invoice.find({
-    status: { $ne: "paid" },
+    status: { $nin: ["paid", "received", "cancelled"] },
   })
     .sort({ createdAt: -1 })
     .lean();
@@ -45,13 +45,15 @@ export const getFinanceDashboardMetrics = asyncHandler(async (req, res) => {
   const overdueInvoiceList = [];
 
   invoices.forEach((inv) => {
-    // If amountToBePaid is set, use it; otherwise remainingAmount or total - advance
-    const remaining =
+    // Subtract any partial paidAmount recorded on this invoice
+    const baseBill =
       typeof inv.amountToBePaid === "number" && inv.amountToBePaid > 0
         ? inv.amountToBePaid
         : typeof inv.remainingAmount === "number"
         ? inv.remainingAmount
         : Math.max(0, (inv.totalAmount || 0) - (inv.advanceAmount || 0));
+    const alreadyPaid = Number(inv.paidAmount) || 0;
+    const remaining = Math.max(0, baseBill - alreadyPaid);
 
     if (remaining > 0) {
       totalReceivables += remaining;

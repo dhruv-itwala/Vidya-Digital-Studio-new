@@ -80,6 +80,9 @@ const InvoiceSchema = new mongoose.Schema(
     },
     pdfUrl: { type: String, default: "" },
     cloudinaryPublicId: { type: String, default: "" },
+    paidAmount: { type: Number, default: 0 },
+    cancelledAt: { type: Date },
+    cancellationReason: { type: String, default: "", trim: true },
     status: {
       type: String,
       enum: [
@@ -89,6 +92,7 @@ const InvoiceSchema = new mongoose.Schema(
         "pending",
         "received",
         "partial received",
+        "cancelled",
       ],
       default: "unpaid",
     },

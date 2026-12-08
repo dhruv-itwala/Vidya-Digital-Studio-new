@@ -27,7 +27,9 @@ const ClientInvoices = () => {
 
   const getStatusBadge = (status) => {
     const s = (status || "").toLowerCase();
+    if (s === "cancelled") return <span className={`${styles.badge} ${styles.badgeCancelled}`}>Cancelled</span>;
     if (s === "paid") return <span className={`${styles.badge} ${styles.badgePaid}`}>Paid</span>;
+    if (s === "partially done" || s === "partial") return <span className={`${styles.badge} ${styles.badgePending}`}>Partial</span>;
     if (s === "pending") return <span className={`${styles.badge} ${styles.badgePending}`}>Pending</span>;
     return <span className={`${styles.badge} ${styles.badgeUnpaid}`}>Unpaid</span>;
   };

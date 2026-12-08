@@ -92,6 +92,11 @@
   color: #92400e;
 }
 
+.badgeCancelled {
+  background-color: #f1f5f9;
+  color: #475569;
+}
+
 .downloadBtn {
   display: inline-flex;
   align-items: center;

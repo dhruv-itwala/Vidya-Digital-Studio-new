@@ -485,6 +485,8 @@ export const updateInvoice = async (req, res) => {
       notes,
       bankDetails,
       status: invoice.status || "unpaid",
+      paidAmount: Number(invoice.paidAmount) || 0,
+      cancellationReason: invoice.cancellationReason || "",
     });
 
     // Upload updated PDF to Cloudinary & delete old file
@@ -601,11 +603,18 @@ export const deleteInvoice = async (req, res) => {
   }
 };
 
-/* ================= UPDATE INVOICE STATUS (RECEIVED / PARTIAL / PENDING) ================= */
+/* ================= UPDATE INVOICE STATUS (RECEIVED / PARTIAL / PENDING / CANCELLED) ================= */
 export const updateInvoiceStatus = async (req, res) => {
   try {
     const { id } = req.params;
-    const { status, receivedAmount, cashAccountId, notes } = req.body;
+    const {
+      status,
+      receivedAmount,
+      retainedAmount,
+      cashAccountId,
+      notes,
+      cancellationReason,
+    } = req.body;
 
     const invoice = await Invoice.findById(id);
     if (!invoice) {
@@ -619,13 +628,14 @@ export const updateInvoiceStatus = async (req, res) => {
       "partial",
       "pending",
       "unpaid",
+      "cancelled",
     ];
     const normalizedStatus = (status || "").toLowerCase().trim();
 
     if (!validStatuses.includes(normalizedStatus)) {
       return res.status(400).json({
         success: false,
-        message: "Invalid status. Allowed: 'received', 'partial received', 'pending'",
+        message: "Invalid status. Allowed: 'received', 'partial received', 'pending', 'cancelled'",
       });
     }
 
@@ -638,9 +648,49 @@ export const updateInvoiceStatus = async (req, res) => {
         ? invoice.remainingAmount || Math.max(0, invoice.totalAmount - (invoice.advanceAmount || 0))
         : invoice.totalAmount);
 
-    if (normalizedStatus === "received" || normalizedStatus === "paid") {
-      deltaReceived = receivedAmount && Number(receivedAmount) > 0 ? Number(receivedAmount) : invoiceBillAmount;
+    const curStatus = (invoice.status || "unpaid").toLowerCase();
+    const previouslyPaid =
+      Number(invoice.paidAmount) > 0
+        ? Number(invoice.paidAmount)
+        : curStatus === "paid" || curStatus === "received"
+        ? invoiceBillAmount
+        : 0;
+
+    if (normalizedStatus === "cancelled") {
+      const rawRetained =
+        retainedAmount !== undefined && retainedAmount !== ""
+          ? retainedAmount
+          : receivedAmount;
+      const targetPaid =
+        rawRetained !== undefined && rawRetained !== ""
+          ? Number(rawRetained)
+          : previouslyPaid;
+
+      const maxAllowed = Math.max(Number(invoice.totalAmount) || 0, invoiceBillAmount);
+      if (isNaN(targetPaid) || targetPaid < 0 || targetPaid > maxAllowed) {
+        return res.status(400).json({
+          success: false,
+          message: `Retained paid amount must be between ₹0 and ₹${maxAllowed.toLocaleString("en-IN")}.`,
+        });
+      }
+
+      deltaReceived = Math.max(0, targetPaid - previouslyPaid);
+      invoice.status = "cancelled";
+      invoice.paidAmount = targetPaid;
+      invoice.remainingAmount = 0;
+      invoice.cancelledAt = new Date();
+      invoice.cancellationReason = String(cancellationReason || notes || "").trim();
+    } else if (normalizedStatus === "received" || normalizedStatus === "paid") {
+      const outstanding = Math.max(0, invoiceBillAmount - previouslyPaid);
+      deltaReceived =
+        receivedAmount !== undefined && receivedAmount !== "" && Number(receivedAmount) >= 0
+          ? Number(receivedAmount)
+          : outstanding;
+      const maxAllowed = Math.max(Number(invoice.totalAmount) || 0, invoiceBillAmount);
+      invoice.paidAmount = Math.min(maxAllowed, previouslyPaid + deltaReceived);
       invoice.status = "paid";
+      invoice.cancelledAt = undefined;
+      invoice.cancellationReason = "";
     } else if (normalizedStatus === "partial received" || normalizedStatus === "partial") {
       const added = Number(receivedAmount);
       if (isNaN(added) || added <= 0) {
@@ -649,19 +699,40 @@ export const updateInvoiceStatus = async (req, res) => {
           message: "Please specify a valid received amount for partial payment.",
         });
       }
+      const newPaid = previouslyPaid + added;
       deltaReceived = added;
-      invoice.status = added >= invoiceBillAmount ? "paid" : "partial";
+      invoice.paidAmount = newPaid;
+      invoice.status = newPaid >= invoiceBillAmount ? "paid" : "partial";
+      invoice.cancelledAt = undefined;
+      invoice.cancellationReason = "";
     } else if (normalizedStatus === "pending" || normalizedStatus === "unpaid") {
       invoice.status = "unpaid";
+      invoice.cancelledAt = undefined;
+      invoice.cancellationReason = "";
+      if (
+        invoice.invoiceType === "advance" &&
+        invoice.remainingAmount === 0 &&
+        invoice.totalAmount > (invoice.advanceAmount || 0)
+      ) {
+        invoice.remainingAmount = Math.max(
+          0,
+          invoice.totalAmount - (invoice.advanceAmount || 0)
+        );
+      }
     }
 
-    // Regenerate PDF with updated advance & remaining amounts & dynamic amount QR code
+    const pdfAmountToBePaid =
+      invoice.status === "paid" || invoice.status === "cancelled"
+        ? 0
+        : Math.max(0, invoiceBillAmount - (Number(invoice.paidAmount) || 0));
+
+    // Regenerate PDF with updated status, paid/retained amount & dynamic QR code
     try {
       const pdfBuffer = await generateInvoicePdfBuffer({
         invoiceNumber: invoice.invoiceNumber,
         invoiceDate: invoice.invoiceDate,
         invoiceType: invoice.invoiceType,
-        amountToBePaid: invoice.status === "paid" ? 0 : invoice.amountToBePaid,
+        amountToBePaid: pdfAmountToBePaid,
         client: invoice.client,
         items: invoice.items,
         gstEnabled: invoice.gstEnabled,
@@ -676,6 +747,8 @@ export const updateInvoiceStatus = async (req, res) => {
         notes: invoice.notes,
         bankDetails: invoice.bankDetails,
         status: invoice.status,
+        paidAmount: Number(invoice.paidAmount) || 0,
+        cancellationReason: invoice.cancellationReason || "",
       });
 
       const sanitizedName = (invoice.client?.companyName || invoice.client?.name || "Invoice")
@@ -731,7 +804,10 @@ export const updateInvoiceStatus = async (req, res) => {
             category: "Client Invoice",
             referenceId: invoice._id,
             referenceModel: "Invoice",
-            description: `Payment received for ${invoice.invoiceNumber} (${invoice.client?.companyName || invoice.client?.name}): ${notes || "Invoice payment"}`,
+            description:
+              invoice.status === "cancelled"
+                ? `Retained advance/partial payment for cancelled ${invoice.invoiceNumber} (${invoice.client?.companyName || invoice.client?.name}): ${invoice.cancellationReason || notes || "Non-refundable advance"}`
+                : `Payment received for ${invoice.invoiceNumber} (${invoice.client?.companyName || invoice.client?.name}): ${notes || "Invoice payment"}`,
             performedBy: req.user?._id || req.user?.id,
           });
         }

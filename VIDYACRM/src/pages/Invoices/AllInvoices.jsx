@@ -19,12 +19,14 @@ import {
   FiClock,
   FiCheckCircle,
   FiAlertCircle,
+  FiXCircle,
 } from "react-icons/fi";
 
 export default function AllInvoices() {
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
+  const [activeSection, setActiveSection] = useState("active"); // "active" | "cancelled"
   const [statusFilter, setStatusFilter] = useState("all");
   const [deletingId, setDeletingId] = useState(null);
 
@@ -35,6 +37,7 @@ export default function AllInvoices() {
   // Status modal state
   const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [statusInv, setStatusInv] = useState(null);
+  const [statusModalInitial, setStatusModalInitial] = useState("received");
 
   const location = useLocation();
   const basePath = location.pathname.startsWith("/hr") ? "/hr/invoices" : "/admin/invoices";
@@ -84,6 +87,9 @@ export default function AllInvoices() {
     let totalBilled = 0;
     let totalCollected = 0;
     let totalPending = 0;
+    let activeCount = 0;
+    let cancelledCount = 0;
+    let retainedCancelled = 0;
 
     invoices.forEach((inv) => {
       const bill =
@@ -92,17 +98,33 @@ export default function AllInvoices() {
           ? Number(inv.advanceAmount) || Number(inv.totalAmount) || 0
           : Number(inv.totalAmount) || 0);
 
-      totalBilled += Number(inv.totalAmount || 0);
       const st = (inv.status || "unpaid").toLowerCase();
+      const recordedPaid = Number(inv.paidAmount) || 0;
+
+      if (st === "cancelled") {
+        cancelledCount += 1;
+        retainedCancelled += recordedPaid;
+        totalCollected += recordedPaid;
+        return;
+      }
+
+      activeCount += 1;
+      totalBilled += Number(inv.totalAmount || 0);
       if (st === "paid" || st === "received") {
-        totalCollected += bill;
+        totalCollected += recordedPaid > 0 ? recordedPaid : bill;
+      } else if (st === "partial" || st === "partial received") {
+        const partialPaid = Math.min(bill, recordedPaid);
+        totalCollected += partialPaid;
+        totalPending += Math.max(0, bill - partialPaid);
       } else {
         totalPending += bill;
       }
     });
 
     return {
-      count: invoices.length,
+      count: activeCount,
+      cancelledCount,
+      retainedCancelled,
       billed: totalBilled,
       collected: totalCollected,
       pending: totalPending,
@@ -111,10 +133,19 @@ export default function AllInvoices() {
 
   // Filtering
   const filteredInvoices = useMemo(() => {
-    let result = invoices;
+    let result = invoices.filter((inv) => {
+      const st = (inv.status || "unpaid").toLowerCase();
+      return activeSection === "cancelled" ? st === "cancelled" : st !== "cancelled";
+    });
 
-    if (statusFilter !== "all") {
-      result = result.filter((inv) => (inv.status || "unpaid").toLowerCase() === statusFilter);
+    if (activeSection === "active" && statusFilter !== "all") {
+      result = result.filter((inv) => {
+        const st = (inv.status || "unpaid").toLowerCase();
+        if (statusFilter === "partial") {
+          return st === "partial" || st === "partial received";
+        }
+        return st === statusFilter;
+      });
     }
 
     if (searchQuery.trim()) {
@@ -128,7 +159,7 @@ export default function AllInvoices() {
     }
 
     return result;
-  }, [invoices, searchQuery, statusFilter]);
+  }, [invoices, searchQuery, statusFilter, activeSection]);
 
   if (loading) return <Loader />;
 
@@ -156,7 +187,7 @@ export default function AllInvoices() {
               <FiFileText />
             </div>
             <div className={styles.metricInfo}>
-              <span className={styles.metricLabel}>Total Invoices</span>
+              <span className={styles.metricLabel}>Active Invoices</span>
               <span className={styles.metricValue}>{stats.count}</span>
             </div>
           </div>
@@ -176,7 +207,7 @@ export default function AllInvoices() {
               <FiCheckCircle />
             </div>
             <div className={styles.metricInfo}>
-              <span className={styles.metricLabel}>Collected Payments</span>
+              <span className={styles.metricLabel}>Collected / Retained</span>
               <span className={styles.metricValue}>₹{stats.collected.toLocaleString("en-IN")}</span>
             </div>
           </div>
@@ -190,6 +221,40 @@ export default function AllInvoices() {
               <span className={styles.metricValue}>₹{stats.pending.toLocaleString("en-IN")}</span>
             </div>
           </div>
+        </div>
+
+        {/* Section Tabs: Active vs Cancelled */}
+        <div className={styles.sectionTabs}>
+          <button
+            type="button"
+            className={`${styles.sectionTab} ${
+              activeSection === "active" ? styles.sectionTabActive : ""
+            }`}
+            onClick={() => setActiveSection("active")}
+          >
+            <span>Active Invoices</span>
+            <span className={styles.tabCount}>{stats.count}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`${styles.sectionTab} ${
+              activeSection === "cancelled" ? styles.sectionTabCancelledActive : ""
+            }`}
+            onClick={() => setActiveSection("cancelled")}
+          >
+            <FiXCircle size={14} />
+            <span>Cancelled</span>
+            <span className={`${styles.tabCount} ${styles.tabCountCancelled}`}>
+              {stats.cancelledCount}
+            </span>
+          </button>
+
+          {activeSection === "cancelled" && stats.retainedCancelled > 0 && (
+            <span className={styles.retainedBanner}>
+              Non-refundable retained: ₹{stats.retainedCancelled.toLocaleString("en-IN")}
+            </span>
+          )}
         </div>
 
         {/* Controls / Filter Bar */}
@@ -206,16 +271,18 @@ export default function AllInvoices() {
           </div>
 
           <div className={styles.filterActions}>
-            <select
-              className={styles.selectControl}
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-            >
-              <option value="all">All Payment Statuses</option>
-              <option value="paid">Paid</option>
-              <option value="partial">Partial</option>
-              <option value="unpaid">Unpaid</option>
-            </select>
+            {activeSection === "active" && (
+              <select
+                className={styles.selectControl}
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+              >
+                <option value="all">All Payment Statuses</option>
+                <option value="paid">Paid</option>
+                <option value="partial">Partial</option>
+                <option value="unpaid">Unpaid</option>
+              </select>
+            )}
 
             <button
               type="button"
@@ -248,12 +315,16 @@ export default function AllInvoices() {
                 {filteredInvoices.map((inv) => {
                   const status = (inv.status || "unpaid").toLowerCase();
                   const isPaid = status === "paid" || status === "received";
+                  const isCancelled = status === "cancelled";
+                  const isPartial = status === "partial" || status === "partial received";
                   let badgeClass = styles.statusUnpaid;
-                  if (isPaid) badgeClass = styles.statusPaid;
-                  else if (status === "partial" || status === "partial received") badgeClass = styles.statusPartial;
+                  if (isCancelled) badgeClass = styles.statusCancelled;
+                  else if (isPaid) badgeClass = styles.statusPaid;
+                  else if (isPartial) badgeClass = styles.statusPartial;
 
                   const total = Number(inv.totalAmount || 0);
                   const advance = Number(inv.advanceAmount || 0);
+                  const paidAmount = Number(inv.paidAmount || 0);
                   const remaining =
                     typeof inv.remainingAmount === "number"
                       ? inv.remainingAmount
@@ -265,12 +336,19 @@ export default function AllInvoices() {
                     (!inv.invoiceType && advance > 0 && advance < total);
                   const isRemaining = inv.invoiceType === "remaining";
 
+                  const billAmount =
+                    Number(inv.amountToBePaid) ||
+                    (isAdvance ? advance || total : isRemaining ? remaining : total);
+
                   // Calculate exact current due
-                  const currentDue = isPaid
-                    ? 0
-                    : typeof inv.remainingAmount === "number" && inv.remainingAmount > 0
-                    ? inv.remainingAmount
-                    : inv.amountToBePaid || Math.max(0, total - advance);
+                  const currentDue =
+                    isPaid || isCancelled
+                      ? 0
+                      : isPartial && paidAmount > 0
+                      ? Math.max(0, billAmount - paidAmount)
+                      : typeof inv.remainingAmount === "number" && inv.remainingAmount > 0
+                      ? inv.remainingAmount
+                      : Math.max(0, billAmount - paidAmount);
 
                   return (
                     <tr key={inv._id || inv.invoiceNumber}>
@@ -312,11 +390,44 @@ export default function AllInvoices() {
                       </td>
                       <td>
                         <div className={styles.amountGroup}>
-                          {isAdvance ? (
+                          {isCancelled ? (
+                            <>
+                              <span
+                                style={{
+                                  color: paidAmount > 0 ? "#059669" : "#64748b",
+                                  fontWeight: 700,
+                                }}
+                              >
+                                {paidAmount > 0
+                                  ? `Retained: ₹${paidAmount.toLocaleString("en-IN")}`
+                                  : "Paid: ₹0"}
+                              </span>
+                              <span style={{ fontSize: "11px", color: "#64748b" }}>
+                                Due: ₹0 (Cancelled)
+                              </span>
+                              {inv.cancellationReason && (
+                                <span
+                                  style={{
+                                    fontSize: "11px",
+                                    color: "#991b1b",
+                                    marginTop: "2px",
+                                    maxWidth: "220px",
+                                  }}
+                                >
+                                  {inv.cancellationReason}
+                                </span>
+                              )}
+                            </>
+                          ) : isAdvance ? (
                             <>
                               <span style={{ color: "#0f5c44", fontWeight: 700 }}>
                                 Pay: ₹{(inv.amountToBePaid || advance || total).toLocaleString("en-IN")}
                               </span>
+                              {paidAmount > 0 && !isPaid && (
+                                <span style={{ fontSize: "11px", color: "#059669", fontWeight: 600 }}>
+                                  Paid: ₹{paidAmount.toLocaleString("en-IN")}
+                                </span>
+                              )}
                               {currentDue > 0 ? (
                                 <span className={styles.amountBalance} style={{ color: "#dc2626", fontWeight: 700 }}>
                                   Due: ₹{currentDue.toLocaleString("en-IN")}
@@ -337,6 +448,11 @@ export default function AllInvoices() {
                                   Adv: ₹{advance.toLocaleString("en-IN")}
                                 </span>
                               )}
+                              {paidAmount > 0 && !isPaid && (
+                                <span style={{ fontSize: "11px", color: "#059669", fontWeight: 600 }}>
+                                  Paid: ₹{paidAmount.toLocaleString("en-IN")}
+                                </span>
+                              )}
                               {currentDue > 0 && (
                                 <span className={styles.amountBalance} style={{ color: "#dc2626", fontWeight: 700 }}>
                                   Due: ₹{currentDue.toLocaleString("en-IN")}
@@ -346,9 +462,11 @@ export default function AllInvoices() {
                           ) : (
                             // Old invoices or regular/full invoices
                             <>
-                              {advance > 0 && (
+                              {(paidAmount > 0 || advance > 0) && (
                                 <span style={{ fontSize: "11px", color: "#0f5c44", fontWeight: 600 }}>
-                                  Adv: ₹{advance.toLocaleString("en-IN")}
+                                  {paidAmount > 0
+                                    ? `Paid: ₹${paidAmount.toLocaleString("en-IN")}`
+                                    : `Adv: ₹${advance.toLocaleString("en-IN")}`}
                                 </span>
                               )}
                               <span className={styles.amountBalance} style={{ color: currentDue > 0 ? "#dc2626" : "#059669", fontWeight: 700 }}>
@@ -365,7 +483,7 @@ export default function AllInvoices() {
                       </td>
                       <td>
                         <div className={styles.actionsCell} style={{ justifyContent: "flex-end" }}>
-                          {(isAdvance || (remaining > 0 && !isRemaining)) && (
+                          {!isCancelled && (isAdvance || (remaining > 0 && !isRemaining)) && (
                             <Link
                               to={`${basePath}/create-invoice?parentInvoiceId=${inv._id}`}
                               className={styles.tableActionBtn}
@@ -383,13 +501,31 @@ export default function AllInvoices() {
                             style={{ color: "#0f5c44", borderColor: "#a7f3d0", background: "#f0fdf4" }}
                             onClick={() => {
                               setStatusInv(inv);
+                              setStatusModalInitial(isCancelled ? "cancelled" : "received");
                               setStatusModalOpen(true);
                             }}
-                            title="Update Payment Status (Received / Partial / Pending)"
+                            title="Update Status / Reopen Invoice"
                           >
                             <FiCheckCircle size={13} />
                             <span>Status</span>
                           </button>
+
+                          {!isCancelled && (
+                            <button
+                              type="button"
+                              className={styles.tableActionBtn}
+                              style={{ color: "#b91c1c", borderColor: "#fecaca", background: "#fef2f2" }}
+                              onClick={() => {
+                                setStatusInv(inv);
+                                setStatusModalInitial("cancelled");
+                                setStatusModalOpen(true);
+                              }}
+                              title="Cancel Invoice (with optional partial paid retained)"
+                            >
+                              <FiXCircle size={13} />
+                              <span>Cancel</span>
+                            </button>
+                          )}
 
                           {inv.pdfUrl && (
                             <button
@@ -403,14 +539,16 @@ export default function AllInvoices() {
                             </button>
                           )}
 
-                          <Link
-                            to={`${basePath}/${inv._id}/edit`}
-                            className={styles.tableActionBtn}
-                            title="Edit & Regenerate Invoice"
-                          >
-                            <FiEdit2 size={13} />
-                            <span>Edit</span>
-                          </Link>
+                          {!isCancelled && (
+                            <Link
+                              to={`${basePath}/${inv._id}/edit`}
+                              className={styles.tableActionBtn}
+                              title="Edit & Regenerate Invoice"
+                            >
+                              <FiEdit2 size={13} />
+                              <span>Edit</span>
+                            </Link>
+                          )}
 
                           <button
                             type="button"
@@ -431,9 +569,15 @@ export default function AllInvoices() {
           ) : (
             <div className={styles.emptyState}>
               <FiAlertCircle size={36} style={{ color: "var(--color-primary)" }} />
-              <div className={styles.emptyTitle}>No Invoices Found</div>
+              <div className={styles.emptyTitle}>
+                {activeSection === "cancelled"
+                  ? "No Cancelled Invoices"
+                  : "No Invoices Found"}
+              </div>
               <p>
-                {searchQuery || statusFilter !== "all"
+                {activeSection === "cancelled"
+                  ? "Cancelled invoices (including prepaid invoices with retained partial payments) will appear here."
+                  : searchQuery || statusFilter !== "all"
                   ? "No invoices match your current filter. Try clearing your search."
                   : "You haven't generated any invoices yet. Click '+ Create New Invoice' above to get started."}
               </p>
@@ -461,6 +605,7 @@ export default function AllInvoices() {
         <InvoiceStatusModal
           isOpen={statusModalOpen}
           invoice={statusInv}
+          initialStatus={statusModalInitial}
           onClose={() => {
             setStatusModalOpen(false);
             setStatusInv(null);
